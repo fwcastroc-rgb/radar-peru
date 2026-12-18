@@ -31,6 +31,7 @@
     button.filter-btn.active { background: #2563eb; border-color: #3b82f6; color: #fff; font-weight: 600; }
     .main-container { position: relative; flex: 1; display: flex; flex-direction: column; }
     #map { flex: 1; width: 100%; min-height: 300px; background: #0b1120; }
+    .leaflet-tile-pane { filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%); }
     .radar-overlay {
       pointer-events: none; position: absolute; top: 50%; left: 50%;
       width: 320px; height: 320px; transform: translate(-50%, -50%);
@@ -98,8 +99,8 @@
 
   <script>
     const map = L.map('map', { zoomControl: false }).setView([-9.19, -75.015], 5);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap &copy; CARTO'
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors'
     }).addTo(map);
 
     let todasLasAlertas = [];
