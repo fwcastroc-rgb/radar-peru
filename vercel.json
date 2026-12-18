@@ -1,6 +1,0 @@
-{
-  "rewrites": [
-    { "source": "/api/alertas", "destination": "/api/alertas.py" },
-    { "source": "/(.*)", "destination": "/index.html" }
-  ]
-}
