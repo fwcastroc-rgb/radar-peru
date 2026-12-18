@@ -9,13 +9,11 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
     body { background: #0b1120; color: #f8fafc; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
-
-    /* Barra Superior */
     header {
       background: #0f172a; border-bottom: 1px solid #1e293b; padding: 12px 16px;
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; z-index: 1000;
     }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.1rem; letter-spacing: 0.5px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.1rem; }
     .radar-dot {
       width: 12px; height: 12px; background: #10b981; border-radius: 50%;
       box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); animation: pulse 2s infinite;
@@ -25,20 +23,14 @@
       70% { box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
       100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
     }
-
-    /* Filtros */
     .filters { display: flex; gap: 8px; flex-wrap: wrap; }
     select, button.filter-btn {
       background: #1e293b; color: #e2e8f0; border: 1px solid #334155;
       padding: 6px 12px; border-radius: 8px; font-size: 0.85rem; cursor: pointer;
     }
     button.filter-btn.active { background: #2563eb; border-color: #3b82f6; color: #fff; font-weight: 600; }
-
-    /* Contenedor Principal */
     .main-container { position: relative; flex: 1; display: flex; flex-direction: column; }
-    #map { flex: 1; width: 100%; background: #0b1120; }
-
-    /* Efecto visual sutil de radar sobre el mapa */
+    #map { flex: 1; width: 100%; min-height: 300px; background: #0b1120; }
     .radar-overlay {
       pointer-events: none; position: absolute; top: 50%; left: 50%;
       width: 320px; height: 320px; transform: translate(-50%, -50%);
@@ -46,7 +38,158 @@
       background: radial-gradient(circle, rgba(16,185,129,0.06) 0%, transparent 70%);
       z-index: 500;
     }
-
-    /* Panel Inferior (Feed) */
     .bottom-panel {
-      background: #0f172a; border-top: 1px solid #1
+      background: #0f172a; border-top: 1px solid #1e293b; height: 38vh;
+      display: flex; flex-direction: column; z-index: 1000;
+    }
+    .panel-header {
+      padding: 10px 16px; border-bottom: 1px solid #1e293b;
+      display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; color: #94a3b8;
+    }
+    .feed { overflow-y: auto; padding: 12px 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+    .card {
+      background: #1e293b; border-radius: 10px; padding: 12px; border-left: 4px solid #3b82f6;
+      cursor: pointer; transition: transform 0.15s ease;
+    }
+    .card:hover { transform: translateY(-2px); background: #263349; }
+    .card.CRITICA { border-left-color: #ef4444; }
+    .card.PREVENTIVA { border-left-color: #f59e0b; }
+    .card.INFORMATIVA { border-left-color: #3b82f6; }
+    .card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 0.75rem; }
+    .badge { padding: 2px 8px; border-radius: 999px; font-weight: 700; background: #0f172a; }
+    .badge.IGP { color: #38bdf8; }
+    .badge.SENAMHI { color: #fbbf24; }
+    .badge.\31 16 { color: #f87171; }
+    .card-title { font-weight: 600; font-size: 0.95rem; margin-bottom: 4px; }
+    .card-desc { font-size: 0.82rem; color: #cbd5e1; margin-bottom: 8px; line-height: 1.35; }
+    .card-meta { font-size: 0.75rem; color: #94a3b8; display: flex; justify-content: space-between; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="radar-dot"></div>
+      <span>RADAR PERÚ</span>
+    </div>
+    <div class="filters">
+      <button class="filter-btn active" data-fuente="TODAS">Todas</button>
+      <button class="filter-btn" data-fuente="IGP">IGP (Sismos)</button>
+      <button class="filter-btn" data-fuente="SENAMHI">SENAMHI</button>
+      <button class="filter-btn" data-fuente="116">Bomberos 116</button>
+      <select id="filtroSeveridad">
+        <option value="TODAS">Severidad: Todas</option>
+        <option value="CRITICA">Solo Críticas</option>
+        <option value="PREVENTIVA">Preventivas</option>
+      </select>
+    </div>
+  </header>
+
+  <div class="main-container">
+    <div id="map"></div>
+    <div class="radar-overlay"></div>
+    <div class="bottom-panel">
+      <div class="panel-header">
+        <span id="contadorAlertas">Escaneando fuentes oficiales...</span>
+        <span id="ultimaActualizacion"></span>
+      </div>
+      <div class="feed" id="feedAlertas"></div>
+    </div>
+  </div>
+
+  <script>
+    const map = L.map('map', { zoomControl: false }).setView([-9.19, -75.015], 5);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; OpenStreetMap &copy; CARTO'
+    }).addTo(map);
+
+    let todasLasAlertas = [];
+    let fuenteActiva = 'TODAS';
+    let markersLayer = L.layerGroup().addTo(map);
+
+    const coloresSeveridad = {
+      CRITICA: '#ef4444',
+      PREVENTIVA: '#f59e0b',
+      INFORMATIVA: '#3b82f6'
+    };
+
+    async function cargarAlertas() {
+      try {
+        const res = await fetch('/api/alertas');
+        const data = await res.json();
+        todasLasAlertas = data.alertas || [];
+        document.getElementById('ultimaActualizacion').textContent =
+          'Actualizado: ' + new Date().toLocaleTimeString('es-PE');
+        renderizar();
+      } catch (err) {
+        document.getElementById('contadorAlertas').textContent = 'Error conectando con el radar.';
+      }
+    }
+
+    function renderizar() {
+      const severidadSel = document.getElementById('filtroSeveridad').value;
+      const filtradas = todasLasAlertas.filter(a => {
+        const okFuente = fuenteActiva === 'TODAS' || a.fuente === fuenteActiva;
+        const okSev = severidadSel === 'TODAS' || a.severidad === severidadSel;
+        return okFuente && okSev;
+      });
+
+      document.getElementById('contadorAlertas').textContent =
+        `${filtradas.length} evento(s) activos monitoreados en Perú`;
+
+      markersLayer.clearLayers();
+      const feed = document.getElementById('feedAlertas');
+      feed.innerHTML = '';
+
+      filtradas.forEach(alerta => {
+        const color = coloresSeveridad[alerta.severidad] || '#3b82f6';
+        const marker = L.circleMarker([alerta.ubicacion.lat, alerta.ubicacion.lng], {
+          radius: alerta.severidad === 'CRITICA' ? 11 : 8,
+          fillColor: color,
+          color: '#ffffff',
+          weight: 1.5,
+          opacity: 1,
+          fillOpacity: 0.85
+        }).bindPopup(`
+          <strong>[${alerta.fuente}] ${alerta.titulo}</strong><br/>
+          <small>${alerta.ubicacion.departamento} - ${alerta.ubicacion.distrito}</small><br/>
+          <p style="margin-top:4px">${alerta.descripcion}</p>
+        `);
+        markersLayer.addLayer(marker);
+
+        const card = document.createElement('div');
+        card.className = `card ${alerta.severidad}`;
+        card.innerHTML = `
+          <div class="card-top">
+            <span class="badge ${alerta.fuente}">${alerta.fuente} • ${alerta.categoria}</span>
+            <span>${alerta.severidad}</span>
+          </div>
+          <div class="card-title">${alerta.titulo}</div>
+          <div class="card-desc">${alerta.descripcion}</div>
+          <div class="card-meta">
+            <span>📍 ${alerta.ubicacion.departamento} (${alerta.ubicacion.distrito})</span>
+            <span>${new Date(alerta.timestamp).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}</span>
+          </div>
+        `;
+        card.onclick = () => {
+          map.flyTo([alerta.ubicacion.lat, alerta.ubicacion.lng], 10);
+          marker.openPopup();
+        };
+        feed.appendChild(card);
+      });
+    }
+
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        fuenteActiva = btn.dataset.fuente;
+        renderizar();
+      });
+    });
+    document.getElementById('filtroSeveridad').addEventListener('change', renderizar);
+
+    cargarAlertas();
+    setInterval(cargarAlertas, 60000);
+  </script>
+</body>
+</html>
