@@ -32,16 +32,16 @@ async def obtener_sismos_peru() -> list:
     )
     alertas = []
     try:
-        async with httpx.AsyncClient(timeout=8.0) as client:
+        async with httpx.AsyncClient(timeout=6.0) as client:
             resp = await client.get(url)
             if resp.status_code == 200:
                 data = resp.json()
                 for feat in data.get("features", []):
-                    props = feat["properties"]
-                    coords = feat["geometry"]["coordinates"]
-                    mag = props.get("mag") or 0.0
+                    props = feat.get("properties", {})
+                    coords = feat.get("geometry", {}).get("coordinates", [0, 0, 0])
+                    mag = float(props.get("mag") or 0.0)
                     lugar = props.get("place") or "Territorio Peruano"
-                    ts_ms = props.get("time", 0)
+                    ts_ms = int(props.get("time") or 0)
                     fecha_iso = datetime.fromtimestamp(ts_ms / 1000, tz=timezone.utc).isoformat()
 
                     severidad = "CRITICA" if mag >= 4.5 else ("PREVENTIVA" if mag >= 3.8 else "INFORMATIVA")
@@ -62,8 +62,8 @@ async def obtener_sismos_peru() -> list:
                         "timestamp": fecha_iso,
                         "url_origen": "https://ultimosismo.igp.gob.pe/",
                     })
-    except Exception as e:
-        print(f"Error consultando sismos: {e}")
+    except Exception:
+        pass
     return alertas
 
 def obtener_alertas_senamhi() -> list:
